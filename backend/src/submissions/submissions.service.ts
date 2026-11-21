@@ -1263,7 +1263,12 @@ export class SubmissionsService {
         { required: false },
       );
       await this.assertConfiguredMetadata(meta);
-      await this.assertConfiguredRouting(actor, dto, student.facultyId, row.submission_period_id);
+      await this.assertConfiguredRouting(
+        actor,
+        dto,
+        student.facultyId,
+        row.submission_period_id,
+      );
       const formValues = await this.resolveConfigurableFields(
         {
           ...(dto.metadata || {}),
@@ -1799,7 +1804,9 @@ export class SubmissionsService {
   ) {
     // Ownership is an internal invariant, even when the author question is optional/hidden.
     // Drafts may be saved before an author question has been completed.
-    const uniqueAuthorIds = Array.from(new Set(authorIdsInput?.length ? authorIdsInput : [studentId]));
+    const uniqueAuthorIds = Array.from(
+      new Set(authorIdsInput?.length ? authorIdsInput : [studentId]),
+    );
 
     const authorUsers = [];
     for (const authorId of uniqueAuthorIds) {
@@ -2396,7 +2403,11 @@ export class SubmissionsService {
         throw new BadRequestException(message);
       }
     }
-    if (meta.email && await this.fieldActive("email", true) && !isEmail(meta.email)) {
+    if (
+      meta.email &&
+      (await this.fieldActive("email", true)) &&
+      !isEmail(meta.email)
+    ) {
       throw new BadRequestException("Please enter a valid email address");
     }
     if (
@@ -2408,12 +2419,6 @@ export class SubmissionsService {
     }
   }
 
-<<<<<<< HEAD
-  private async assertCanReadSubmission(
-    user: JwtPayload,
-    submissionId: string,
-  ) {
-=======
   private async assertConfiguredRouting(
     actor: JwtPayload,
     dto: ThesisMetadataFieldsDto & { submissionPeriodId?: string },
@@ -2421,21 +2426,41 @@ export class SubmissionsService {
     existingPeriodId?: string | null,
   ) {
     const adminOptions = this.parseAdminSubmissionOptions(actor, dto);
-    const faculty = dto.archiveFacultyId ?? adminOptions.facultyId ?? adminOptions.facultyOtherName ?? studentFacultyId;
-    if (await this.fieldMust("archiveFacultyId", true) && !faculty?.trim()) {
+    const faculty =
+      dto.archiveFacultyId ??
+      adminOptions.facultyId ??
+      adminOptions.facultyOtherName ??
+      studentFacultyId;
+    if ((await this.fieldMust("archiveFacultyId", true)) && !faculty?.trim()) {
       throw new BadRequestException("Faculty is required");
     }
-    if (!adminOptions.isAdmin && dto.archiveFacultyId && await this.fieldActive("archiveFacultyId", true) && dto.archiveFacultyId !== studentFacultyId) {
-      throw new BadRequestException("The faculty must match the student's faculty");
+    if (
+      !adminOptions.isAdmin &&
+      dto.archiveFacultyId &&
+      (await this.fieldActive("archiveFacultyId", true)) &&
+      dto.archiveFacultyId !== studentFacultyId
+    ) {
+      throw new BadRequestException(
+        "The faculty must match the student's faculty",
+      );
     }
-    if (!adminOptions.facultyOtherName && await this.fieldMust("archiveSemesterId", true) &&
-        !(dto.archiveSemesterId ?? dto.submissionPeriodId ?? existingPeriodId)?.trim()) {
+    if (
+      !adminOptions.facultyOtherName &&
+      (await this.fieldMust("archiveSemesterId", true)) &&
+      !(
+        dto.archiveSemesterId ??
+        dto.submissionPeriodId ??
+        existingPeriodId
+      )?.trim()
+    ) {
       throw new BadRequestException("Semester is required");
     }
   }
 
-  private async assertCanReadSubmission(user: JwtPayload, submissionId: string) {
->>>>>>> origin/duc-fix-new
+  private async assertCanReadSubmission(
+    user: JwtPayload,
+    submissionId: string,
+  ) {
     const result = await this.db.query(
       `SELECT s.student_id,
               EXISTS (SELECT 1 FROM submission_authors a WHERE a.submission_id = s.id AND a.user_id = $2) AS coauthor,
@@ -2518,16 +2543,6 @@ export class SubmissionsService {
       const row = result.rows[0];
       if (!row) throw new NotFoundException("Submission not found");
       const isDirector = user.role === WorkflowRole.DIRECTOR;
-<<<<<<< HEAD
-      const isLibraryOrAdmin =
-        user.role === WorkflowRole.LIBRARY_STAFF ||
-        user.role === WorkflowRole.ADMIN;
-      const canEdit =
-        (isLibraryOrAdmin && row.status === SubmissionStatus.REVIEWING) ||
-        (isDirector &&
-          (row.status === SubmissionStatus.APPROVED ||
-            row.status === SubmissionStatus.REVIEWING)) ||
-=======
       const isLibraryStaff = user.role === WorkflowRole.LIBRARY_STAFF;
       // Library staff (Editor) may only edit while the submission sits at the Editor step,
       // not while it is still with the Reviewer or already forwarded to the Final Editor.
@@ -2535,8 +2550,9 @@ export class SubmissionsService {
         (isLibraryStaff &&
           row.status === SubmissionStatus.REVIEWING &&
           row.active_role === WorkflowRole.LIBRARY_STAFF) ||
-        (isDirector && (row.status === SubmissionStatus.APPROVED || row.status === SubmissionStatus.REVIEWING)) ||
->>>>>>> origin/duc-fix-new
+        (isDirector &&
+          (row.status === SubmissionStatus.APPROVED ||
+            row.status === SubmissionStatus.REVIEWING)) ||
         user.role === WorkflowRole.ADMIN;
       if (!canEdit) {
         throw new BadRequestException(
