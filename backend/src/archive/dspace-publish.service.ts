@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import { createPgPool } from "../users/db-pool";
 import { SubmissionFormFieldsService } from "../submissions/submission-form-fields.service";
 import { DspaceProvisionerService } from "./dspace-provisioner.service";
@@ -37,7 +42,7 @@ export class DspacePublishService {
 
   constructor(
     private readonly dspaceProvisioner: DspaceProvisionerService,
-    private readonly formFieldsService: SubmissionFormFieldsService
+    private readonly formFieldsService: SubmissionFormFieldsService,
   ) {}
 
   async listPublishQueue(filters: {
@@ -63,7 +68,9 @@ export class DspacePublishService {
     }
     if (filters.dspaceStatus?.trim()) {
       params.push(filters.dspaceStatus.trim());
-      where.push(`COALESCE(s.dspace_publish_status, 'pending') = $${params.length}`);
+      where.push(
+        `COALESCE(s.dspace_publish_status, 'pending') = $${params.length}`,
+      );
     }
 
     const result = await this.db.query<{
@@ -102,7 +109,7 @@ export class DspacePublishService {
        LEFT JOIN faculties f ON f.id = sem.faculty_id
        WHERE ${where.join(" AND ")}
        ORDER BY s.created_at DESC`,
-      params
+      params,
     );
 
     return result.rows.map((row) => ({
@@ -120,7 +127,7 @@ export class DspacePublishService {
       periodId: row.period_id,
       periodName: row.period_name,
       periodCollectionId: row.period_collection_id,
-      createdAt: row.created_at
+      createdAt: row.created_at,
     }));
   }
 
@@ -140,7 +147,9 @@ export class DspacePublishService {
     if (!collectionId) {
       throw new BadRequestException("collectionId is required");
     }
-    const ids = (input.submissionIds || []).map((id) => id.trim()).filter(Boolean);
+    const ids = (input.submissionIds || [])
+      .map((id) => id.trim())
+      .filter(Boolean);
     if (ids.length === 0) {
       throw new BadRequestException("submissionIds is required");
     }
@@ -149,12 +158,12 @@ export class DspacePublishService {
       `SELECT 1 FROM dspace_sync_nodes
        WHERE dspace_id = $1 AND node_type = 'collection' AND is_active = TRUE
        LIMIT 1`,
-      [collectionId]
+      [collectionId],
     );
     if (!collectionOk.rows[0]) {
       // Still allow publish to a known period collection or any UUID the admin typed from sync tree.
       this.logger.warn(
-        `Collection ${collectionId} not found in dspace_sync_nodes — continuing with provided id`
+        `Collection ${collectionId} not found in dspace_sync_nodes — continuing with provided id`,
       );
     }
 
@@ -167,21 +176,27 @@ export class DspacePublishService {
     }> = [];
 
     this.logger.log(
-      `Push to DSpace started: ${ids.length} submission(s), collection ${collectionId}`
+      `Push to DSpace started: ${ids.length} submission(s), collection ${collectionId}`,
     );
 
     for (const submissionId of ids) {
-      this.logger.log(`Push to DSpace: submission ${submissionId} → collection ${collectionId}`);
+      this.logger.log(
+        `Push to DSpace: submission ${submissionId} → collection ${collectionId}`,
+      );
       try {
-        const published = await this.publishApprovedSubmission(submissionId, collectionId);
-        const ok = Boolean(published.dspaceItemId) && published.mode !== "skipped";
+        const published = await this.publishApprovedSubmission(
+          submissionId,
+          collectionId,
+        );
+        const ok =
+          Boolean(published.dspaceItemId) && published.mode !== "skipped";
         if (ok) {
           this.logger.log(
-            `Push to DSpace succeeded: submission ${submissionId}, item ${published.dspaceItemId}, pdf ${published.bitstreamUploaded ? "uploaded" : "not uploaded"}`
+            `Push to DSpace succeeded: submission ${submissionId}, item ${published.dspaceItemId}, pdf ${published.bitstreamUploaded ? "uploaded" : "not uploaded"}`,
           );
         } else {
           this.logger.warn(
-            `Push to DSpace did not publish submission ${submissionId}: ${published.message || published.mode}. DSpace status left pending.`
+            `Push to DSpace did not publish submission ${submissionId}: ${published.message || published.mode}. DSpace status left pending.`,
           );
         }
         results.push({
@@ -189,12 +204,12 @@ export class DspacePublishService {
           ok,
           dspaceItemId: published.dspaceItemId || undefined,
           bitstreamUploaded: published.bitstreamUploaded,
-          message: published.message || (ok ? "Published" : "Skipped")
+          message: published.message || (ok ? "Published" : "Skipped"),
         });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         this.logger.error(
-          `Push to DSpace failed: submission ${submissionId}, collection ${collectionId}: ${message}`
+          `Push to DSpace failed: submission ${submissionId}, collection ${collectionId}: ${message}`,
         );
         await this.markPublishStatus(submissionId, "pending", null);
         results.push({ submissionId, ok: false, message });
@@ -203,7 +218,7 @@ export class DspacePublishService {
 
     const okCount = results.filter((row) => row.ok).length;
     this.logger.log(
-      `Push to DSpace finished: ${okCount} published, ${results.length - okCount} not published (status stays pending)`
+      `Push to DSpace finished: ${okCount} published, ${results.length - okCount} not published (status stays pending)`,
     );
 
     return { results };
@@ -211,7 +226,7 @@ export class DspacePublishService {
 
   async publishApprovedSubmission(
     submissionId: string,
-    collectionIdOverride?: string
+    collectionIdOverride?: string,
   ): Promise<DspacePublishResult> {
     const result = await this.db.query<{
       title: string;
@@ -282,7 +297,7 @@ export class DspacePublishService {
        LEFT JOIN faculties f ON f.id = sem.faculty_id
        WHERE s.id = $1::uuid
        LIMIT 1`,
-      [submissionId]
+      [submissionId],
     );
     const row = result.rows[0];
     if (!row) {
@@ -294,11 +309,12 @@ export class DspacePublishService {
         mode: "skipped",
         bitstreamUploaded: false,
         collectionId: row.dspace_collection_id,
-        message: `Skip publish for status ${row.status}`
+        message: `Skip publish for status ${row.status}`,
       };
     }
 
-    const targetCollectionId = (collectionIdOverride || row.dspace_collection_id || "").trim() || null;
+    const targetCollectionId =
+      (collectionIdOverride || row.dspace_collection_id || "").trim() || null;
 
     const standardPdfFileName = formatStandardDspaceFileName({
       submitterId: row.student_id,
@@ -312,7 +328,7 @@ export class DspacePublishService {
         `UPDATE submission_files
          SET file_name = $1
          WHERE submission_id = $2::uuid AND file_type = 'thesis'`,
-        [standardPdfFileName, submissionId]
+        [standardPdfFileName, submissionId],
       );
     }
 
@@ -322,9 +338,13 @@ export class DspacePublishService {
           const uploaded = await this.dspaceProvisioner.uploadThesisPdfToItem(
             row.dspace_item_id,
             row.thesis_file_url,
-            standardPdfFileName
+            standardPdfFileName,
           );
-          await this.markPublishStatus(submissionId, "published", row.dspace_item_id);
+          await this.markPublishStatus(
+            submissionId,
+            "published",
+            row.dspace_item_id,
+          );
           return {
             dspaceItemId: row.dspace_item_id,
             mode: "dspace",
@@ -332,41 +352,52 @@ export class DspacePublishService {
             collectionId: targetCollectionId,
             message: uploaded
               ? "Uploaded thesis PDF to existing DSpace item"
-              : "DSpace item exists but PDF upload failed — check logs"
+              : "DSpace item exists but PDF upload failed — check logs",
           };
         } catch (error) {
           const detail = error instanceof Error ? error.message : String(error);
           this.logger.error(
-            `Push to DSpace PDF upload failed: submission ${submissionId}, item ${row.dspace_item_id}: ${detail}. DSpace status left pending.`
+            `Push to DSpace PDF upload failed: submission ${submissionId}, item ${row.dspace_item_id}: ${detail}. DSpace status left pending.`,
           );
-          await this.markPublishStatus(submissionId, "pending", row.dspace_item_id);
+          await this.markPublishStatus(
+            submissionId,
+            "pending",
+            row.dspace_item_id,
+          );
           return {
             dspaceItemId: row.dspace_item_id,
             mode: "dspace",
             bitstreamUploaded: false,
             collectionId: targetCollectionId,
-            message: "DSpace item exists but PDF upload failed — check logs"
+            message: "DSpace item exists but PDF upload failed — check logs",
           };
         }
       }
-      await this.markPublishStatus(submissionId, "published", row.dspace_item_id);
+      await this.markPublishStatus(
+        submissionId,
+        "published",
+        row.dspace_item_id,
+      );
       return {
         dspaceItemId: row.dspace_item_id,
         mode: "dspace",
         bitstreamUploaded: false,
         collectionId: targetCollectionId,
-        message: "Already published"
+        message: "Already published",
       };
     }
 
     if (!targetCollectionId) {
-      this.logger.warn(`Submission ${submissionId} has no DSpace collection; skipping publish`);
+      this.logger.warn(
+        `Submission ${submissionId} has no DSpace collection; skipping publish`,
+      );
       return {
         dspaceItemId: "",
         mode: "skipped",
         bitstreamUploaded: false,
         collectionId: null,
-        message: "No DSpace collection selected — pick a synced collection before pushing"
+        message:
+          "No DSpace collection selected — pick a synced collection before pushing",
       };
     }
 
@@ -378,7 +409,7 @@ export class DspacePublishService {
     try {
       const dspaceMetadata = await this.formFieldsService.buildDspaceMetadata({
         ...row,
-        extra_metadata: this.parseExtra(row.extra_metadata)
+        extra_metadata: this.parseExtra(row.extra_metadata),
       });
       const published = await this.dspaceProvisioner.publishArchivedItem({
         collectionId: targetCollectionId,
@@ -386,15 +417,17 @@ export class DspacePublishService {
         authors,
         metadata: dspaceMetadata,
         pdfPath: row.thesis_file_url,
-        pdfFileName: standardPdfFileName
+        pdfFileName: standardPdfFileName,
       });
 
       const publishedForReal =
-        published.mode === "dspace" && Boolean(published.id) && !published.id.startsWith("dev-item-");
+        published.mode === "dspace" &&
+        Boolean(published.id) &&
+        !published.id.startsWith("dev-item-");
       const status = publishedForReal ? "published" : "pending";
       if (!publishedForReal) {
         this.logger.warn(
-          `Push to DSpace did not create a real item for submission ${submissionId} (mode ${published.mode}, id ${published.id || "none"}). DSpace status left pending.`
+          `Push to DSpace did not create a real item for submission ${submissionId} (mode ${published.mode}, id ${published.id || "none"}). DSpace status left pending.`,
         );
       }
       await this.markPublishStatus(submissionId, status, published.id);
@@ -409,7 +442,7 @@ export class DspacePublishService {
             ? "DSpace not configured — stored local placeholder item id"
             : published.bitstreamUploaded
               ? "Published item and thesis PDF to DSpace"
-              : "Published item metadata to DSpace (PDF missing or upload failed — check logs)"
+              : "Published item metadata to DSpace (PDF missing or upload failed — check logs)",
       };
     } catch (error) {
       await this.markPublishStatus(submissionId, "pending", null);
@@ -420,20 +453,20 @@ export class DspacePublishService {
   private async markPublishStatus(
     submissionId: string,
     status: "pending" | "published" | "failed",
-    dspaceItemId: string | null
+    dspaceItemId: string | null,
   ) {
     if (dspaceItemId) {
       await this.db.query(
         `UPDATE submissions
          SET dspace_item_id = $1, dspace_publish_status = $2
          WHERE id = $3::uuid`,
-        [dspaceItemId, status, submissionId]
+        [dspaceItemId, status, submissionId],
       );
       return;
     }
     await this.db.query(
       `UPDATE submissions SET dspace_publish_status = $1 WHERE id = $2::uuid`,
-      [status, submissionId]
+      [status, submissionId],
     );
   }
 

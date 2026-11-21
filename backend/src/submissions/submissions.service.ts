@@ -1,6 +1,9 @@
-import { Readable } from 'node:stream';
-import { ArchiveSigningService } from '../signing/archive-signing.service';
-import { PdfStampingService, SignatureStyleType } from '../reviews/pdf-stamping.service';
+import { Readable } from "node:stream";
+import { ArchiveSigningService } from "../signing/archive-signing.service";
+import {
+  PdfStampingService,
+  SignatureStyleType,
+} from "../reviews/pdf-stamping.service";
 import { formatStandardDspaceFileName } from "../archive/utils/thesis-file-namer.util";
 import {
   BadRequestException,
@@ -33,7 +36,10 @@ import {
 } from "./submission-metadata";
 import { SubmissionFormFieldsService } from "./submission-form-fields.service";
 import { GroupsService } from "../workflow/groups.service";
-import { WorkflowService, type WorkflowRole as WorkflowStepRole } from "../workflow/workflow.service";
+import {
+  WorkflowService,
+  type WorkflowRole as WorkflowStepRole,
+} from "../workflow/workflow.service";
 import {
   THESIS_MAX_FILE_SIZE_MB,
   isThesisPdfUpload,
@@ -120,17 +126,29 @@ export class SubmissionsService {
     const isAdmin = this.isAdminActor(actor);
     if (
       facultyId &&
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(facultyId)
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+        facultyId,
+      )
     ) {
       throw new BadRequestException("Invalid faculty");
     }
     if (!isAdmin) {
-      if (facultyId || facultyOtherName || workflowRoles || dto.signatureStyle) {
+      if (
+        facultyId ||
+        facultyOtherName ||
+        workflowRoles ||
+        dto.signatureStyle
+      ) {
         throw new ForbiddenException(
           "Only administrators can override faculty, period or workflow steps",
         );
       }
-      return { isAdmin, facultyId: null, facultyOtherName: null, workflowRoles: null };
+      return {
+        isAdmin,
+        facultyId: null,
+        facultyOtherName: null,
+        workflowRoles: null,
+      };
     }
     return {
       isAdmin,
@@ -147,7 +165,11 @@ export class SubmissionsService {
    * - Khoa B mà không chọn đợt: lấy tên khoa từ bảng faculties.
    */
   private async applyAdminFacultyOverride(
-    adminOptions: { isAdmin: boolean; facultyId: string | null; facultyOtherName: string | null },
+    adminOptions: {
+      isAdmin: boolean;
+      facultyId: string | null;
+      facultyOtherName: string | null;
+    },
     period: { periodId: string | null; facultyId: string; facultyName: string },
     extraMetadata: Record<string, string>,
   ) {
@@ -211,7 +233,14 @@ export class SubmissionsService {
         "This student is not assigned to a faculty",
       );
     }
-    if (periodFacultyId.startsWith("a2000001-") || periodFacultyId.startsWith("period-") || periodFacultyId === student.facultyId) { return; } if (periodFacultyId !== student.facultyId) {
+    if (
+      periodFacultyId.startsWith("a2000001-") ||
+      periodFacultyId.startsWith("period-") ||
+      periodFacultyId === student.facultyId
+    ) {
+      return;
+    }
+    if (periodFacultyId !== student.facultyId) {
       throw new BadRequestException(
         "The submission period must belong to the student's faculty",
       );
@@ -468,7 +497,11 @@ export class SubmissionsService {
         : [];
     if (!reviewersNative && reviewersEnabled) {
       const reviewerText = (dto.reviewerIds ?? []).join(", ").trim();
-      if (!reviewerStepOff && (await this.fieldMust("reviewerIds", true)) && !reviewerText) {
+      if (
+        !reviewerStepOff &&
+        (await this.fieldMust("reviewerIds", true)) &&
+        !reviewerText
+      ) {
         throw new BadRequestException("At least one reviewer is required");
       }
       if (reviewerText) {
@@ -523,7 +556,11 @@ export class SubmissionsService {
         adminOptions.isAdmin,
         dto.submissionPeriodId,
       );
-      this.assertPeriodFacultyForActor(adminOptions, student, resolved.facultyId);
+      this.assertPeriodFacultyForActor(
+        adminOptions,
+        student,
+        resolved.facultyId,
+      );
       period = resolved;
     } else if (
       periodEnabled &&
@@ -1384,7 +1421,11 @@ export class SubmissionsService {
       }
       if (reviewersEnabled && !reviewersNative) {
         const reviewerText = (dto.reviewerIds ?? []).join(", ").trim();
-        if (!reviewerStepOff && (await this.fieldMust("reviewerIds", true)) && !reviewerText) {
+        if (
+          !reviewerStepOff &&
+          (await this.fieldMust("reviewerIds", true)) &&
+          !reviewerText
+        ) {
           throw new BadRequestException("At least one reviewer is required");
         }
         if (reviewerText) {
@@ -1879,7 +1920,12 @@ export class SubmissionsService {
     await client.query(
       `INSERT INTO submission_files (id, submission_id, file_name, file_url, file_type)
        VALUES ($1, $2::uuid, $3, $4, 'thesis')`,
-      [randomUUID(), submissionId, standardName || thesisFile.originalname, thesisPath],
+      [
+        randomUUID(),
+        submissionId,
+        standardName || thesisFile.originalname,
+        thesisPath,
+      ],
     );
   }
 
@@ -2187,7 +2233,10 @@ export class SubmissionsService {
     }
 
     // Bản đã lưu chiểu (đã đóng dấu + ký PAdES + dấu thời gian) là file cố định, trả nguyên bản.
-    const signedCopy = await this.archiveSigning.latestSignedPath(submissionId, fileId);
+    const signedCopy = await this.archiveSigning.latestSignedPath(
+      submissionId,
+      fileId,
+    );
     if (signedCopy) {
       const signedFileName = signedCopy.fileName.startsWith("[SIGNED]_")
         ? signedCopy.fileName
@@ -2204,27 +2253,38 @@ export class SubmissionsService {
     if (contentType === "application/pdf") {
       const signatureEvent = await this.db.query<{ payload: any }>(
         `SELECT payload FROM submission_events WHERE submission_id = $1::uuid AND event_type = 'digital_signature_signed' ORDER BY created_at DESC LIMIT 1`,
-        [submissionId]
+        [submissionId],
       );
 
-      const isSigned = Boolean(signatureEvent.rowCount && signatureEvent.rowCount > 0);
-      const requestedStyle = (style as SignatureStyleType) || 
-        (signatureEvent.rows[0]?.payload?.signature_style as SignatureStyleType) || 
+      const isSigned = Boolean(
+        signatureEvent.rowCount && signatureEvent.rowCount > 0,
+      );
+      const requestedStyle =
+        (style as SignatureStyleType) ||
+        (signatureEvent.rows[0]?.payload
+          ?.signature_style as SignatureStyleType) ||
         "margin_strips";
 
       if (isSigned || style) {
         try {
-          const certSerial = signatureEvent.rows[0]?.payload?.certificate_serial;
-          const watermarkPages = signatureEvent.rows[0]?.payload?.watermark_pages || 
-            (await this.db.query<{ value: string }>("SELECT value FROM system_settings WHERE key = 'signature_watermark_pages' LIMIT 1")).rows[0]?.value || "10";
+          const certSerial =
+            signatureEvent.rows[0]?.payload?.certificate_serial;
+          const watermarkPages =
+            signatureEvent.rows[0]?.payload?.watermark_pages ||
+            (
+              await this.db.query<{ value: string }>(
+                "SELECT value FROM system_settings WHERE key = 'signature_watermark_pages' LIMIT 1",
+              )
+            ).rows[0]?.value ||
+            "10";
           const stampedBytes = await this.pdfStampingService.stampPdfFile(
             row.file_url,
             requestedStyle,
-            { 
+            {
               serial: certSerial,
               watermarkPages,
               enableLogoWatermark: true,
-            }
+            },
           );
           const stampedStream = Readable.from(Buffer.from(stampedBytes));
           return {
@@ -2341,7 +2401,10 @@ export class SubmissionsService {
     }
   }
 
-  private async assertCanReadSubmission(user: JwtPayload, submissionId: string) {
+  private async assertCanReadSubmission(
+    user: JwtPayload,
+    submissionId: string,
+  ) {
     const result = await this.db.query(
       `SELECT s.student_id,
               EXISTS (SELECT 1 FROM submission_authors a WHERE a.submission_id = s.id AND a.user_id = $2) AS coauthor,
@@ -2352,9 +2415,15 @@ export class SubmissionsService {
     const row = result.rows[0];
     if (!row) throw new NotFoundException("Submission not found");
     if (["library_staff", "director", "admin"].includes(user.role)) return;
-    if (user.role === "student" && (row.student_id === user.sub || row.coauthor)) return;
+    if (
+      user.role === "student" &&
+      (row.student_id === user.sub || row.coauthor)
+    )
+      return;
     if (user.role === "reviewer" && row.assigned) return;
-    throw new ForbiddenException("You are not allowed to access this submission");
+    throw new ForbiddenException(
+      "You are not allowed to access this submission",
+    );
   }
 
   async getSubmissionHistory(user: JwtPayload, submissionId: string) {
@@ -2393,10 +2462,18 @@ export class SubmissionsService {
       );
     }
     const fieldMap: Record<string, string> = {
-      titleVi: "title_vi", titleEn: "title_en", abstract: "abstract", keywords: "keywords",
-      thesisAdvisors: "thesis_advisors", major: "major", thesisYear: "thesis_year",
-      description: "description", dateIssued: "date_issued", publisher: "publisher",
-      documentType: "document_type", language: "language",
+      titleVi: "title_vi",
+      titleEn: "title_en",
+      abstract: "abstract",
+      keywords: "keywords",
+      thesisAdvisors: "thesis_advisors",
+      major: "major",
+      thesisYear: "thesis_year",
+      description: "description",
+      dateIssued: "date_issued",
+      publisher: "publisher",
+      documentType: "document_type",
+      language: "language",
     };
     const client = await this.db.connect();
     try {
@@ -2404,52 +2481,96 @@ export class SubmissionsService {
       const result = await client.query(
         `SELECT s.*, ss.role AS active_role FROM submissions s
          LEFT JOIN submission_steps ss ON ss.submission_id = s.id AND ss.sort_order = s.current_step
-         WHERE s.id = $1::uuid FOR UPDATE OF s`, [submissionId],
+         WHERE s.id = $1::uuid FOR UPDATE OF s`,
+        [submissionId],
       );
       const row = result.rows[0];
       if (!row) throw new NotFoundException("Submission not found");
       const isDirector = user.role === WorkflowRole.DIRECTOR;
-      const isLibraryOrAdmin = user.role === WorkflowRole.LIBRARY_STAFF || user.role === WorkflowRole.ADMIN;
+      const isLibraryOrAdmin =
+        user.role === WorkflowRole.LIBRARY_STAFF ||
+        user.role === WorkflowRole.ADMIN;
       const canEdit =
         (isLibraryOrAdmin && row.status === SubmissionStatus.REVIEWING) ||
-        (isDirector && (row.status === SubmissionStatus.APPROVED || row.status === SubmissionStatus.REVIEWING)) ||
+        (isDirector &&
+          (row.status === SubmissionStatus.APPROVED ||
+            row.status === SubmissionStatus.REVIEWING)) ||
         user.role === WorkflowRole.ADMIN;
       if (!canEdit) {
-        throw new BadRequestException("This submission is not waiting for metadata compilation or director approval");
+        throw new BadRequestException(
+          "This submission is not waiting for metadata compilation or director approval",
+        );
       }
 
       const updates: Record<string, string> = {};
       for (const [key, value] of Object.entries(dto)) {
         if (value == null || key === "comment") continue;
         const field = key === "title" ? "titleEn" : key;
-        if (!fieldMap[field]) throw new BadRequestException(`Unsupported metadata field: ${key}`);
+        if (!fieldMap[field])
+          throw new BadRequestException(`Unsupported metadata field: ${key}`);
         updates[field] = String(value).trim();
       }
-      const meta = mergeThesisMetadata(updates, row.student_id, {
-        titleVi: row.title_vi, titleEn: row.title_en, thesisAdvisors: row.thesis_advisors,
-        major: row.major, thesisYear: row.thesis_year, description: row.description,
-      }, { required: false });
+      const meta = mergeThesisMetadata(
+        updates,
+        row.student_id,
+        {
+          titleVi: row.title_vi,
+          titleEn: row.title_en,
+          thesisAdvisors: row.thesis_advisors,
+          major: row.major,
+          thesisYear: row.thesis_year,
+          description: row.description,
+        },
+        { required: false },
+      );
       await this.assertConfiguredMetadata(meta);
-      if (updates.abstract === "" && await this.fieldMust("abstract", false)) {
+      if (
+        updates.abstract === "" &&
+        (await this.fieldMust("abstract", false))
+      ) {
         throw new BadRequestException("Abstract is required");
       }
       const changes = Object.entries(updates)
         .filter(([key, value]) => value !== String(row[fieldMap[key]] ?? ""))
-        .map(([field, after]) => ({ field, before: String(row[fieldMap[field]] ?? ""), after }));
+        .map(([field, after]) => ({
+          field,
+          before: String(row[fieldMap[field]] ?? ""),
+          after,
+        }));
       if (changes.length) {
-        const values: unknown[] = changes.map(change => change.after);
-        const assignments = changes.map((change, index) => `${fieldMap[change.field]} = $${index + 1}`);
-        if (changes.some(change => change.field === "titleVi" || change.field === "titleEn")) {
+        const values: unknown[] = changes.map((change) => change.after);
+        const assignments = changes.map(
+          (change, index) => `${fieldMap[change.field]} = $${index + 1}`,
+        );
+        if (
+          changes.some(
+            (change) =>
+              change.field === "titleVi" || change.field === "titleEn",
+          )
+        ) {
           values.push(meta.title);
           assignments.push(`title = $${values.length}`);
         }
         values.push(submissionId);
-        await client.query(`UPDATE submissions SET ${assignments.join(", ")} WHERE id = $${values.length}::uuid`, values);
+        await client.query(
+          `UPDATE submissions SET ${assignments.join(", ")} WHERE id = $${values.length}::uuid`,
+          values,
+        );
         await client.query(
           `INSERT INTO submission_events (id, submission_id, actor_id, actor_role, event_type, payload)
            VALUES ($1, $2, $3, $4, $5, $6::jsonb)`,
-          [randomUUID(), submissionId, user.sub, user.role, WorkflowEventType.METADATA_UPDATED,
-           JSON.stringify({ changes, updatedFields: updates, comment: dto.comment?.trim() || null })],
+          [
+            randomUUID(),
+            submissionId,
+            user.sub,
+            user.role,
+            WorkflowEventType.METADATA_UPDATED,
+            JSON.stringify({
+              changes,
+              updatedFields: updates,
+              comment: dto.comment?.trim() || null,
+            }),
+          ],
         );
       }
       await client.query("COMMIT");
