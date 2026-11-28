@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "fs";
 import path from "path";
 
@@ -187,12 +187,23 @@ export async function chooseOption(page: Page, label: string, optionText: string
   await dropdown.locator(".ant-select-item-option", { hasText: optionText }).first().click();
 }
 
+// locator.check() fails when the checked state is not there right after the click; on slow CI
+// runners the Ant Design form re-renders a moment later. Click once, then wait for the state.
+export async function tick(checkbox: Locator) {
+  if (!(await checkbox.isChecked())) await checkbox.click();
+  await expect(checkbox).toBeChecked();
+}
+
+export async function fillSubmissionChecklist(page: Page) {
+  await tick(page.getByRole("checkbox", { name: "Lần 1", exact: true }));
+  const checklist = page.locator(".ant-form-item").filter({ has: page.locator("label", { hasText: "Thesis components" }) });
+  for (const checkbox of await checklist.getByRole("checkbox").all()) await tick(checkbox);
+}
+
 export async function fillThesisForm(page: Page, titleEn: string, options: { pdf?: boolean } = { pdf: true }) {
   const period = await ensureOpenPeriod();
   if (await page.getByRole("button", { name: "Next", exact: true }).isVisible()) {
-    await page.getByRole("checkbox", { name: "Lần 1", exact: true }).check();
-    const checklist = page.locator(".ant-form-item").filter({ has: page.locator("label", { hasText: "Thesis components" }) });
-    for (const checkbox of await checklist.getByRole("checkbox").all()) await checkbox.check();
+    await fillSubmissionChecklist(page);
     await page.getByRole("button", { name: "Next", exact: true }).click();
   }
   await expect(page.getByRole("combobox", { name: "Faculty", exact: false })).toBeVisible();
