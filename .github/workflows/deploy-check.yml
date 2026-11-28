@@ -47,6 +47,10 @@ jobs:
       - run: npm ci
       - name: Type-check and build
         run: npm run build
+      # Fails fast when a role loses the permission its dashboard needs, or an endpoint starts
+      # answering 403 to the role that uses it (test/role-access.e2e-spec.ts).
+      - name: Role access matrix
+        run: npm run test:smoke
       - name: API e2e tests (thesis_test database)
         run: npm run test:e2e
       - name: Upload API test report
@@ -109,6 +113,9 @@ jobs:
           npm ci --prefix frontend
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      # Every role's dashboard must load with no 4xx/5xx API call (playwright/dashboard-requests.spec.ts).
+      - name: Dashboards load without failed API calls
+        run: npx playwright test dashboard-requests
       - name: Playwright tests
         run: npx playwright test
       - name: Upload Playwright traces

@@ -171,17 +171,21 @@ export function useSubmissionSchema({
   };
 
   const loadSubmissionFormFields = async (token) => {
-    try {
-      const limitResponse = await requestUploadLimit({
-        headers: { ...authHeaders(token) },
-      });
-      const limitPayload = await parseResponse(limitResponse);
-      const maxMb = Number(limitPayload?.maxFileSizeMb);
-      if (limitResponse.ok && Number.isFinite(maxMb) && maxMb > 0) {
-        setThesisMaxFileSizeMb(maxMb);
+    // Only roles that upload a thesis may read the upload limit; the others would get a 403.
+    const canUpload = ["student", "admin"].includes(auth?.user?.role);
+    if (canUpload) {
+      try {
+        const limitResponse = await requestUploadLimit({
+          headers: { ...authHeaders(token) },
+        });
+        const limitPayload = await parseResponse(limitResponse);
+        const maxMb = Number(limitPayload?.maxFileSizeMb);
+        if (limitResponse.ok && Number.isFinite(maxMb) && maxMb > 0) {
+          setThesisMaxFileSizeMb(maxMb);
+        }
+      } catch {
+        // Keep the fallback size already shown in the upload area.
       }
-    } catch {
-      // Keep the fallback size already shown in the upload area.
     }
     try {
       const response = await requestSubmissionFields({
