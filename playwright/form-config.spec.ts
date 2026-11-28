@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { apiBase, apiLogin, chooseOption, createStudent, deleteSubmission, fillThesisForm, loginUi, logoutUi, pdfPath, submitViaApi } from "./helpers";
+import { apiBase, apiLogin, chooseOption, createStudent, deleteSubmission, fillSubmissionChecklist, fillThesisForm, tick, loginUi, logoutUi, pdfPath, submitViaApi } from "./helpers";
 
 test("admin question modes control the student's red star, optional answer and visibility", async ({ page, browser }) => {
   const student = await createStudent();
@@ -32,9 +32,7 @@ test("admin question modes control the student's red star, optional answer and v
         else {
           await expect(emailLabel).not.toHaveClass(/ant-form-item-required/);
           await page.getByLabel("Email", { exact: true }).fill("");
-          await page.getByRole("checkbox", { name: "Lần 1", exact: true }).check();
-          const checklist = page.locator(".ant-form-item").filter({ has: page.locator("label", { hasText: "Thesis components" }) });
-          for (const checkbox of await checklist.getByRole("checkbox").all()) await checkbox.check();
+          await fillSubmissionChecklist(page);
           await page.getByRole("button", { name: "Next", exact: true }).click();
           await expect(page.getByLabel("Advisor 2 (full name only)")).toBeVisible();
         }
@@ -51,7 +49,8 @@ test("a selected PDF renders inline before submission, survives step navigation 
   await loginUi(page, student.user.username, student.password);
   await fillThesisForm(page, `Local preview ${Date.now()}`);
   const canvas = page.locator('canvas[data-rendered="true"]');
-  await expect(canvas).toBeVisible();
+  // The first preview of a run also loads the pdf.js worker through the Vite dev server.
+  await expect(canvas).toBeVisible({ timeout: 30000 });
   await page.getByRole("button", { name: "Next page", exact: true }).click();
   await expect(page.getByText("Page 2 of 2", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Back", exact: true }).click();
@@ -77,10 +76,10 @@ test("the form keeps admin faculty overrides and per-submission review switches"
     await page.getByRole("button", { name: "Create submission", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await chooseOption(page, "Submitting student", student.user.username);
-    await dialog.getByRole("checkbox", { name: "Lần 1", exact: true }).check();
+    await tick(dialog.getByRole("checkbox", { name: "Lần 1", exact: true }));
     const checklist = dialog.locator(".ant-form-item").filter({ has: page.locator('label[for="components"]') });
     await expect(checklist.getByRole("checkbox")).toHaveCount(13);
-    for (const checkbox of await checklist.getByRole("checkbox").all()) await checkbox.check();
+    for (const checkbox of await checklist.getByRole("checkbox").all()) await tick(checkbox);
     await dialog.getByRole("button", { name: "Next", exact: true }).click();
     await expect(dialog.getByText("Review steps for this submission", { exact: true })).toBeVisible();
     await dialog.getByRole("switch").first().click();
