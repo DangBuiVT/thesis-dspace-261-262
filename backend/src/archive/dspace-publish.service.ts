@@ -317,6 +317,7 @@ export class DspacePublishService {
       (collectionIdOverride || row.dspace_collection_id || "").trim() || null;
 
     const standardPdfFileName = formatStandardDspaceFileName({
+      submissionId,
       submitterId: row.student_id,
       submitterName: row.submitter_name,
       fileType: "thesis",

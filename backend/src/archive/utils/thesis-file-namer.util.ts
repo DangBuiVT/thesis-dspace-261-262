@@ -1,15 +1,16 @@
 /**
  * Utility to format standardized thesis file names for archival and export.
- * Follows instructor feedback: concise naming consisting of Student ID (MSSV) and Submitter Full Name,
- * because higher-level hierarchy (Faculty, Semester, Submission Period) is already separated into collections in DSpace.
+ * Naming convention: <Ho_Ten_Nguoi_Nop>_<6_ky_tu_ID>.<ext>
+ * Higher-level hierarchy (Faculty, Semester, Submission Period) is already separated into collections in DSpace.
  *
  * Example outputs:
- *  - 2110123_Nguyen_Van_A.pdf
- *  - student1_Student_Alpha.pdf
- *  - 2110123_Nguyen_Van_A_attachment.zip
+ *  - Nguyen_Van_A_a3f8c2.pdf
+ *  - Student_Alpha_9b12e4.pdf
+ *  - Nguyen_Van_A_a3f8c2.zip
  */
 
 export interface ThesisNamingInput {
+  submissionId?: string | null;
   submitterId?: string | null;
   submitterName?: string | null;
   thesisYear?: string | null;
@@ -224,17 +225,26 @@ function cleanStudentId(id: string): string {
 }
 
 /**
- * Builds standard DSpace bitstream filename according to instructor feedback:
- * Format: ${studentId}_${normalizedName}${ext}
- * Example: 2110123_Nguyen_Van_A.pdf (hoặc student1_Student_Alpha.pdf)
+ * Extracts a short 6-character identifier from a submission UUID.
+ */
+function extractShortSubmissionId(submissionId?: string | null): string {
+  if (!submissionId || !submissionId.trim()) return "";
+  return submissionId.trim().replace(/-/g, "").toLowerCase().slice(0, 6);
+}
+
+/**
+ * Builds standard DSpace bitstream filename:
+ * Format: ${normalizedName}_${shortSubmissionId}${ext}
+ * Example: Nguyen_Van_A_a3f8c2.pdf (or Student_Alpha_9b12e4.pdf)
  *
  * Higher-level metadata (Faculty, Semester, Submission Period) is already separated
  * into individual Communities and Collections on DSpace.
  */
 export function formatStandardDspaceFileName(input: ThesisNamingInput): string {
-  const studentId = input.submitterId ? cleanStudentId(input.submitterId) : "student";
   const rawName = input.submitterName?.trim();
   const normalizedName = rawName ? normalizePersonName(rawName) : "";
+  const fallbackId = input.submitterId ? cleanStudentId(input.submitterId) : "";
+  const shortId = extractShortSubmissionId(input.submissionId);
 
   // Determine extension
   let ext = ".pdf";
@@ -246,22 +256,14 @@ export function formatStandardDspaceFileName(input: ThesisNamingInput): string {
     }
   }
 
-  const fileTypeTag = input.fileType?.trim() ? input.fileType.trim().toLowerCase() : "thesis";
-
-  // Build concise name: [MSSV]_[Ho_Ten]
+  // Build concise name: [Ho_Ten_Nguoi_Nop]_[6_ky_tu_ID]
   const parts: string[] = [];
-  if (studentId) {
-    parts.push(studentId);
-  }
-  if (normalizedName) {
-    parts.push(normalizedName);
-  } else if (!studentId) {
-    parts.push("student");
-  }
-
-  // If this is an attachment file (not thesis PDF), append the tag
-  if (fileTypeTag && fileTypeTag !== "thesis") {
-    parts.push(fileTypeTag);
+  parts.push(normalizedName || fallbackId || "student");
+  if (shortId) {
+    parts.push(shortId);
+  } else if (normalizedName && fallbackId) {
+    // Fallback if submissionId is ever omitted
+    parts.push(fallbackId);
   }
 
   return `${parts.join("_")}${ext}`;

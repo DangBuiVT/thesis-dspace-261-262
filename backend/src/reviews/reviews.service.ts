@@ -676,6 +676,7 @@ export class ReviewsService {
       const subRow = subInfo.rows[0];
       if (!subRow) return null;
       const standardPdfFileName = formatStandardDspaceFileName({
+        submissionId,
         submitterId: subRow.student_id,
         submitterName: subRow.submitter_name,
         fileType: "thesis",

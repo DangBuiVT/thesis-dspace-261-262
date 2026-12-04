@@ -585,6 +585,7 @@ export class SubmissionsService {
         targetDirectory,
       );
       const standardFileName = formatStandardDspaceFileName({
+        submissionId,
         submitterId: dto.studentId,
         submitterName: student.displayName,
         fileType: "thesis",
@@ -1920,6 +1921,7 @@ export class SubmissionsService {
     const subRow = subRes?.rows?.[0];
     const standardName = subRow
       ? formatStandardDspaceFileName({
+          submissionId,
           submitterId: subRow.student_id,
           submitterName: subRow.submitter_name,
           fileType: "thesis",
