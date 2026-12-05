@@ -17,6 +17,7 @@ export type WorkflowStep = {
   sortOrder: number;
   role: WorkflowRole;
   label: string;
+  enabled: boolean;
 };
 
 const ROLES = new Set<WorkflowRole>(["reviewer", "library_staff", "director"]);
@@ -46,19 +47,26 @@ export class WorkflowService implements OnModuleInit {
       sort_order: number;
       role: WorkflowRole;
       label: string;
+      enabled: boolean;
     }>(
-      `SELECT id, sort_order, role, label FROM workflow_steps ORDER BY sort_order ASC, id ASC`,
+      `SELECT id, sort_order, role, label, enabled FROM workflow_steps ORDER BY sort_order ASC, id ASC`,
     );
     return result.rows.map((row) => ({
       id: row.id,
       sortOrder: row.sort_order,
       role: row.role,
       label: row.label,
+      enabled: row.enabled !== false,
     }));
   }
 
+  async hasEnabledRole(role: WorkflowRole): Promise<boolean> {
+    const template = await this.listTemplate();
+    return template.some((step) => step.enabled && step.role === role);
+  }
+
   async saveTemplate(
-    steps: Array<{ role: string; label?: string }>,
+    steps: Array<{ role: string; label?: string; enabled?: boolean }>,
   ): Promise<WorkflowStep[]> {
     if (!Array.isArray(steps) || steps.length === 0) {
       throw new BadRequestException("Workflow must keep at least one step");
@@ -78,8 +86,14 @@ export class WorkflowService implements OnModuleInit {
       let order = 1;
       for (const step of steps) {
         await client.query(
-          `INSERT INTO workflow_steps (id, sort_order, role, label) VALUES ($1, $2, $3, $4)`,
-          [randomUUID(), order, step.role, (step.label || "").trim()],
+          `INSERT INTO workflow_steps (id, sort_order, role, label, enabled) VALUES ($1, $2, $3, $4, $5)`,
+          [
+            randomUUID(),
+            order,
+            step.role,
+            (step.label || "").trim(),
+            step.enabled !== false,
+          ],
         );
         order += 1;
       }
@@ -134,7 +148,19 @@ export class WorkflowService implements OnModuleInit {
           id: "",
           sortOrder: index + 1,
           role: step.role,
-          label: template.find((t) => t.role === step.role)?.label || step.label
+          label: template.find((t) => t.role === step.role)?.label || step.label,
+          enabled: true,
+        }));
+      if (template.length === 0) {
+        await this.archiveWithoutReview(client, submissionId, options?.actor, options?.signatureStyle);
+        return { status: "archived", role: null };
+      }
+    } else {
+      template = template
+        .filter((step) => step.enabled)
+        .map((step, index) => ({
+          ...step,
+          sortOrder: index + 1,
         }));
       if (template.length === 0) {
         await this.archiveWithoutReview(client, submissionId, options?.actor, options?.signatureStyle);

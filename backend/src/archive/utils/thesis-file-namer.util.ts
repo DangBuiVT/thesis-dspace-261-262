@@ -1,12 +1,13 @@
 /**
  * Utility to format standardized thesis file names for archival and export.
- * Naming convention: <Ho_Ten_Nguoi_Nop>_<6_ky_tu_ID>.<ext>
- * Higher-level hierarchy (Faculty, Semester, Submission Period) is already separated into collections in DSpace.
+ * Storage naming convention (inside Faculty/Semester/Period collection):
+ *   <MSHV>-<Ho_Va_Ten>.<ext>
+ * Download naming convention (when exported to user's machine):
+ *   <MaHocKy>_<MaKhoa>_<MSHV>-<Ho_Va_Ten>.<ext>
  *
  * Example outputs:
- *  - Nguyen_Van_A_a3f8c2.pdf
- *  - Student_Alpha_9b12e4.pdf
- *  - Nguyen_Van_A_a3f8c2.zip
+ *  - Storage:  2370523-Nguyen_Van_A.pdf / 2370523-Nguyen_Van_A.zip
+ *  - Download: HK252_CSE_2370523-Nguyen_Van_A.pdf
  */
 
 export interface ThesisNamingInput {
@@ -233,38 +234,69 @@ function extractShortSubmissionId(submissionId?: string | null): string {
 }
 
 /**
- * Builds standard DSpace bitstream filename:
- * Format: ${normalizedName}_${shortSubmissionId}${ext}
- * Example: Nguyen_Van_A_a3f8c2.pdf (or Student_Alpha_9b12e4.pdf)
+ * Extracts file extension from originalFileName, defaulting to ".pdf".
+ */
+function extractFileExtension(originalFileName?: string | null): string {
+  if (originalFileName && originalFileName.includes(".")) {
+    const lastDot = originalFileName.lastIndexOf(".");
+    const originalExt = originalFileName.slice(lastDot).toLowerCase();
+    if (originalExt.length <= 6) {
+      return originalExt;
+    }
+  }
+  return ".pdf";
+}
+
+/**
+ * Builds standard DSpace / NAS storage filename:
+ * Format: ${MSHV}-${Ho_Va_Ten}${ext}
+ * Example: 2370523-Nguyen_Van_A.pdf (or 2370523-Nguyen_Van_A.zip)
  *
  * Higher-level metadata (Faculty, Semester, Submission Period) is already separated
- * into individual Communities and Collections on DSpace.
+ * into individual Communities and Collections on DSpace and folders on NAS.
  */
 export function formatStandardDspaceFileName(input: ThesisNamingInput): string {
   const rawName = input.submitterName?.trim();
   const normalizedName = rawName ? normalizePersonName(rawName) : "";
-  const fallbackId = input.submitterId ? cleanStudentId(input.submitterId) : "";
+  const studentCode = input.submitterId ? cleanStudentId(input.submitterId) : "";
   const shortId = extractShortSubmissionId(input.submissionId);
+  const ext = extractFileExtension(input.originalFileName);
 
-  // Determine extension
-  let ext = ".pdf";
-  if (input.originalFileName && input.originalFileName.includes(".")) {
-    const lastDot = input.originalFileName.lastIndexOf(".");
-    const originalExt = input.originalFileName.slice(lastDot).toLowerCase();
-    if (originalExt.length <= 6) {
-      ext = originalExt;
+  if (studentCode && normalizedName) {
+    return `${studentCode}-${normalizedName}${ext}`;
+  }
+  if (studentCode) {
+    return `${studentCode}${ext}`;
+  }
+  if (normalizedName) {
+    return shortId ? `${normalizedName}-${shortId}${ext}` : `${normalizedName}${ext}`;
+  }
+  return shortId ? `student-${shortId}${ext}` : `student${ext}`;
+}
+
+/**
+ * Builds hierarchical filename for browser downloads (Content-Disposition):
+ * Format: ${MaHocKy}_${MaKhoa}_${MSHV}-${Ho_Va_Ten}${ext}
+ * Example: HK252_CSE_2370523-Nguyen_Van_A.pdf
+ */
+export function formatDownloadFileName(input: ThesisNamingInput): string {
+  const baseName = formatStandardDspaceFileName(input);
+  const prefixParts: string[] = [];
+
+  if (input.semesterName && input.semesterName.trim()) {
+    const semCode = normalizeSemesterCode(
+      input.semesterName,
+      input.thesisYear || input.dateIssued
+    );
+    if (semCode && semCode !== "HK") {
+      prefixParts.push(semCode);
     }
   }
 
-  // Build concise name: [Ho_Ten_Nguoi_Nop]_[6_ky_tu_ID]
-  const parts: string[] = [];
-  parts.push(normalizedName || fallbackId || "student");
-  if (shortId) {
-    parts.push(shortId);
-  } else if (normalizedName && fallbackId) {
-    // Fallback if submissionId is ever omitted
-    parts.push(fallbackId);
+  const facultyCode = normalizeFacultyCode(input.facultyName);
+  if (facultyCode) {
+    prefixParts.push(facultyCode);
   }
 
-  return `${parts.join("_")}${ext}`;
+  return prefixParts.length > 0 ? `${prefixParts.join("_")}_${baseName}` : baseName;
 }

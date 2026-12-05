@@ -1,4 +1,4 @@
-import { Typography, Space, Select, Input, Button, Table } from "antd";
+import { Typography, Space, Select, Input, Button, Table, Switch, Alert } from "antd";
 import { roleText } from "../../../i18n/labels";
 const { Paragraph } = Typography;
 import { useAdmin } from "../AdminContext";
@@ -16,7 +16,11 @@ export default function WorkflowPanel() {
     loadWorkflow,
     loadingWorkflow,
     moveWorkflowStep,
+    toggleWorkflowStep,
   } = useAdmin();
+  const allStepsDisabled =
+    workflowSteps.length > 0 &&
+    workflowSteps.every((step) => step.enabled === false);
   return (
     <>
       <Paragraph type="secondary">
@@ -45,7 +49,7 @@ export default function WorkflowPanel() {
           onClick={() => {
             setWorkflowSteps((current) => [
               ...current,
-              { role: newStepRole, label: newStepLabel.trim() },
+              { role: newStepRole, label: newStepLabel.trim(), enabled: true },
             ]);
             setNewStepLabel("");
           }}
@@ -63,6 +67,16 @@ export default function WorkflowPanel() {
           {t("Refresh")}
         </Button>
       </Space>
+      {allStepsDisabled && (
+        <Alert
+          type="warning"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message={t(
+            "No review: the thesis will be archived and signed as soon as it is submitted.",
+          )}
+        />
+      )}
       <Table
         rowKey={(row, index) => `${row.role}-${index}`}
         loading={loadingWorkflow}
@@ -77,12 +91,31 @@ export default function WorkflowPanel() {
           {
             title: t("Role"),
             dataIndex: "role",
-            render: (role) => roleText(role, t),
+            render: (role, row) => (
+              <span style={row.enabled === false ? { opacity: 0.5 } : undefined}>
+                {roleText(role, t)}
+              </span>
+            ),
           },
           {
             title: t("Label"),
             dataIndex: "label",
-            render: (label) => label || "—",
+            render: (label, row) => (
+              <span style={row.enabled === false ? { opacity: 0.5 } : undefined}>
+                {label || "—"}
+              </span>
+            ),
+          },
+          {
+            title: t("Enabled"),
+            dataIndex: "enabled",
+            width: 110,
+            render: (enabled, _row, index) => (
+              <Switch
+                checked={enabled !== false}
+                onChange={(checked) => toggleWorkflowStep(index, checked)}
+              />
+            ),
           },
           {
             title: t("Actions"),

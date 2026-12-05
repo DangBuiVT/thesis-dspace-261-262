@@ -4,7 +4,10 @@ import {
   PdfStampingService,
   SignatureStyleType,
 } from "../reviews/pdf-stamping.service";
-import { formatStandardDspaceFileName } from "../archive/utils/thesis-file-namer.util";
+import {
+  formatDownloadFileName,
+  formatStandardDspaceFileName,
+} from "../archive/utils/thesis-file-namer.util";
 import {
   BadRequestException,
   ForbiddenException,
@@ -487,10 +490,11 @@ export class SubmissionsService {
       .join("; ");
 
     const adminOptions = this.parseAdminSubmissionOptions(actor, dto);
-    // Admin tắt bước Phản biện → không bắt buộc chọn tài khoản phản biện
+    // Admin tắt bước Phản biện (theo bài hoặc trên quy trình chung) → không bắt buộc chọn tài khoản phản biện
     const reviewerStepOff =
-      adminOptions.workflowRoles !== null &&
-      !adminOptions.workflowRoles.includes("reviewer");
+      adminOptions.workflowRoles !== null
+        ? !adminOptions.workflowRoles.includes("reviewer")
+        : !(await this.workflow.hasEnabledRole("reviewer"));
 
     const reviewersEnabled = await this.fieldActive("reviewerIds", true);
     const reviewersNative = await this.usesNative("reviewerIds", "select");
@@ -1297,8 +1301,9 @@ export class SubmissionsService {
       const extraMetadata = formValues.extra;
       const adminOptions = this.parseAdminSubmissionOptions(actor, dto);
       const reviewerStepOff =
-        adminOptions.workflowRoles !== null &&
-        !adminOptions.workflowRoles.includes("reviewer");
+        adminOptions.workflowRoles !== null
+          ? !adminOptions.workflowRoles.includes("reviewer")
+          : !(await this.workflow.hasEnabledRole("reviewer"));
 
       const periodEnabled = await this.fieldActive("submissionPeriodId", true);
       const periodNative = await this.usesNative(
@@ -2179,9 +2184,25 @@ export class SubmissionsService {
       file_name: string;
       file_url: string;
       file_type: string;
+      student_id: string | null;
+      submitter_name: string | null;
+      faculty_name: string | null;
+      semester_name: string | null;
+      thesis_year: string | null;
+      date_issued: string | null;
     }>(
-      `SELECT sf.file_name, sf.file_url, sf.file_type
+      `SELECT sf.file_name,
+              sf.file_url,
+              sf.file_type,
+              s.student_id,
+              COALESCE(su.display_name, s.author) AS submitter_name,
+              s.faculty_name,
+              s.semester_name,
+              s.thesis_year,
+              s.date_issued
        FROM submission_files sf
+       JOIN submissions s ON s.id = sf.submission_id
+       LEFT JOIN users su ON su.username = s.student_id
        WHERE sf.id = $1::uuid AND sf.submission_id = $2::uuid
        LIMIT 1`,
       [fileId, submissionId],
@@ -2244,15 +2265,26 @@ export class SubmissionsService {
       throw new NotFoundException("File missing on server");
     }
 
+    const downloadFileName =
+      formatDownloadFileName({
+        submissionId,
+        submitterId: row.student_id,
+        submitterName: row.submitter_name,
+        facultyName: row.faculty_name,
+        semesterName: row.semester_name,
+        thesisYear: row.thesis_year,
+        dateIssued: row.date_issued,
+        fileType: row.file_type,
+        originalFileName: row.file_name,
+      }) || row.file_name;
+
     // Bản đã lưu chiểu (đã đóng dấu + ký PAdES + dấu thời gian) là file cố định, trả nguyên bản.
     const signedCopy = await this.archiveSigning.latestSignedPath(
       submissionId,
       fileId,
     );
     if (signedCopy) {
-      const signedFileName = signedCopy.fileName.startsWith("[SIGNED]_")
-        ? signedCopy.fileName
-        : `[SIGNED]_${signedCopy.fileName}`;
+      const signedFileName = `[SIGNED]_${downloadFileName}`;
       return {
         stream: createReadStream(signedCopy.filePath),
         contentType: "application/pdf",
@@ -2304,7 +2336,7 @@ export class SubmissionsService {
             contentType,
             // Không có bản ký PAdES thật (bản xem trước hoặc bài lưu chiểu từ trước khi có ký số):
             // chỉ là PDF đã đóng dấu hình ảnh, nên không gắn nhãn [SIGNED].
-            fileName: row.file_name,
+            fileName: downloadFileName,
           };
         } catch (e) {
           // fallback
@@ -2317,7 +2349,7 @@ export class SubmissionsService {
     return {
       stream,
       contentType,
-      fileName: row.file_name,
+      fileName: downloadFileName,
     };
   }
 

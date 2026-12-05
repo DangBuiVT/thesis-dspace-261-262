@@ -38,6 +38,14 @@ export function useWorkflowGroups({
     setWorkflowSteps(next);
   };
 
+  const toggleWorkflowStep = (index, enabled) => {
+    setWorkflowSteps((current) =>
+      current.map((step, itemIndex) =>
+        itemIndex === index ? { ...step, enabled } : step,
+      ),
+    );
+  };
+
   const groupMemberOptions = users
     .filter(
       (user) =>
@@ -127,6 +135,7 @@ export function useWorkflowGroups({
   return {
     selectedGroup,
     moveWorkflowStep,
+    toggleWorkflowStep,
     groupMemberOptions,
     studentGroupOptions,
     createGroup,

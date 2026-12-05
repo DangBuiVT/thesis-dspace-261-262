@@ -173,6 +173,7 @@ export function useAdminResources({
           steps: steps.map((step) => ({
             role: step.role,
             label: step.label || "",
+            enabled: step.enabled !== false,
           })),
         }),
       });

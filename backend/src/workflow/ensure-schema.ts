@@ -96,8 +96,13 @@ export async function ensurePortalSchema(db: Pool) {
       id UUID PRIMARY KEY,
       sort_order INT NOT NULL,
       role TEXT NOT NULL CHECK (role IN ('reviewer', 'library_staff', 'director')),
-      label TEXT NOT NULL DEFAULT ''
+      label TEXT NOT NULL DEFAULT '',
+      enabled BOOLEAN NOT NULL DEFAULT TRUE
     )
+  `);
+  await db.query(`
+    ALTER TABLE workflow_steps
+    ADD COLUMN IF NOT EXISTS enabled BOOLEAN NOT NULL DEFAULT TRUE
   `);
   await db.query(`
     CREATE TABLE IF NOT EXISTS submission_steps (

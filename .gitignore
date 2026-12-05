@@ -33,3 +33,5 @@ main.py
 
 .agents
 docs
+
+*.csv

@@ -1,5 +1,5 @@
 import { Type } from "class-transformer";
-import { IsArray, IsIn, IsOptional, IsString, ValidateNested } from "class-validator";
+import { IsArray, IsBoolean, IsIn, IsOptional, IsString, ValidateNested } from "class-validator";
 
 class WorkflowStepInputDto {
   @IsIn(["reviewer", "library_staff", "director"])
@@ -8,6 +8,10 @@ class WorkflowStepInputDto {
   @IsOptional()
   @IsString()
   label?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  enabled?: boolean;
 }
 
 export class SaveWorkflowDto {
